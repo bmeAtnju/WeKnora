@@ -1,0 +1,114 @@
+nodes:
+  - nodeId: NODE_RELEASE_ORCHESTRATOR
+    nodeName: 发布编排节点
+    ip: 10.1.10.11
+    protocol: grpc
+    timeoutsMs: 20000
+    retries:
+      max: 2
+      backoffMs: 1000
+    endpoints:
+      - alias: release.start
+        params:
+          - name: env
+            type: string
+            preferredSource: user_or_context
+            fieldKey: env
+            required: true
+          - name: version
+            type: string
+            preferredSource: user
+            fieldKey: releaseVersion
+            required: true
+          - name: canaryEnabled
+            type: boolean
+            preferredSource: plan_defaults
+            fieldKey: canary.enabled
+            required: false
+        idempotencyFieldKey: release_ticket.id
+        idempotencySource: artifact_or_evidence
+
+  - nodeId: NODE_HEALTH_PROBE
+    nodeName: 健康探测节点
+    ip: 10.1.10.21
+    protocol: http
+    timeoutsMs: 5000
+    retries:
+      max: 1
+      backoffMs: 300
+    endpoints:
+      - alias: health.check
+        params:
+          - name: target
+            type: string
+            preferredSource: user_or_context
+            fieldKey: health.target
+            required: true
+          - name: timeoutMs
+            type: integer
+            preferredSource: node_contract
+            fieldKey: timeoutsMs
+            required: false
+
+  - nodeId: NODE_CONFIG_APPLIER
+    nodeName: 配置应用节点
+    ip: 10.1.10.31
+    protocol: grpc
+    timeoutsMs: 15000
+    retries:
+      max: 1
+      backoffMs: 500
+    endpoints:
+      - alias: config.apply
+        params:
+          - name: env
+            type: string
+            preferredSource: user_or_context
+            fieldKey: env
+            required: true
+          - name: configKey
+            type: string
+            preferredSource: user
+            fieldKey: config.key
+            required: true
+          - name: dryRun
+            type: boolean
+            preferredSource: plan_defaults
+            fieldKey: config.dryRun
+            required: false
+        idempotencyFieldKey: change_ticket.id
+        idempotencySource: artifact_or_evidence
+
+  - nodeId: NODE_TRADE_GATEWAY
+    nodeName: 交易网关节点
+    ip: 10.1.10.41
+    protocol: http
+    timeoutsMs: 4000
+    retries:
+      max: 1
+      backoffMs: 200
+    endpoints:
+      - alias: gateway.status
+        params:
+          - name: cluster
+            type: string
+            preferredSource: user_or_context
+            fieldKey: cluster
+            required: true
+
+  - nodeId: NODE_MATCHING_ENGINE
+    nodeName: 撮合引擎节点
+    ip: 10.1.10.51
+    protocol: grpc
+    timeoutsMs: 4000
+    retries:
+      max: 1
+      backoffMs: 200
+    endpoints:
+      - alias: matching.health
+        params:
+          - name: cluster
+            type: string
+            preferredSource: user_or_context
+            fieldKey: cluster
+            required: true

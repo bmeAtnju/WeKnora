@@ -1,0 +1,34 @@
+# Overlay: knowledge-only WeKnora + Java AI gateway.
+# Usage:
+#   docker compose -f docker-compose.yml -f docker-compose.ai-base.yml up -d --build
+# Frontend / IM / Wiki / Agent product surfaces stay down unless you also pass
+#   --profile weknora-ui
+services:
+  frontend:
+    profiles: ["weknora-ui"]
+
+  app:
+    environment:
+      - WEKNORA_PROFILE=${WEKNORA_PROFILE:-knowledge}
+
+  ai-gateway:
+    build:
+      context: ./ai-gateway
+    image: broker/ai-base-gateway:${WEKNORA_VERSION:-latest}
+    container_name: WeKnora-ai-gateway
+    ports:
+      - "${AI_BASE_PORT:-18080}:18080"
+    environment:
+      - AI_BASE_PORT=18080
+      - AI_BASE_API_KEY=${AI_BASE_API_KEY:-dev-key}
+      - AI_BASE_WEKNORA_ENABLED=${AI_BASE_WEKNORA_ENABLED:-true}
+      - AI_BASE_WEKNORA_BASE_URL=http://app:8080
+      - AI_BASE_WEKNORA_API_KEY=${WEKNORA_API_KEY:-}
+      - AI_BASE_WEKNORA_TENANT_ID=${AI_BASE_WEKNORA_TENANT_ID:-}
+      - AI_BASE_WEKNORA_KB_IDS=${AI_BASE_WEKNORA_KB_IDS:-}
+    depends_on:
+      app:
+        condition: service_healthy
+    networks:
+      - WeKnora-network
+    restart: unless-stopped
