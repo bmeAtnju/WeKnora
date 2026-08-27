@@ -1,0 +1,250 @@
+scenarios:
+  release:
+    displayName: 发布
+    constraints:
+      - 必须先完成 CHANGE_WINDOW_CONFIRMED 才允许执行编排节点调用
+      - 若健康检查失败，则停止后续节点并要求补充证据或人工确认
+    steps:
+      - stepId: S1
+        catalogId: release.prepare
+        goal: 准备发布工单与窗口
+        required: true
+        preconditions:
+          - field: CHANGE_WINDOW_CONFIRMED
+            required: true
+        action:
+          type: instruction
+          details: 确认变更窗口与审批状态
+        validation:
+          - checkField: ticket.status
+            expected: APPROVED
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S2
+        catalogId: release.precheck
+        goal: 发布前健康检查与依赖就绪确认
+        required: true
+        preconditions:
+          - field: DEPENDENCIES_HEALTHY
+            required: true
+        action:
+          type: node_call
+          nodes: [NODE_HEALTH_PROBE]
+        endpoints:
+          - nodeId: NODE_HEALTH_PROBE
+            endpointAlias: health.check
+        validation:
+          - checkField: health.check.status
+            expected: HEALTHY
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S3
+        catalogId: release.orchestrate
+        goal: 执行发布编排节点调用
+        required: true
+        preconditions:
+          - field: RELEASE_ARTIFACT_READY
+            required: true
+        action:
+          type: node_call
+          nodes: [NODE_RELEASE_ORCHESTRATOR]
+        endpoints:
+          - nodeId: NODE_RELEASE_ORCHESTRATOR
+            endpointAlias: release.start
+        validation:
+          - checkField: release.start.status
+            expected: SUCCESS
+        failurePolicy:
+          onFailure: SUGGEST_ROLLBACK_PLAN
+          rollbackSteps: [S3_RB1]
+      - stepId: S4
+        catalogId: release.verify
+        goal: 验证发布成功指标与日志关键字
+        required: true
+        action:
+          type: instruction
+          details: 核对发布成功验证指标与关键日志
+        validation:
+          - checkField: release.verify.metrics
+            expected: PASS
+        failurePolicy:
+          onFailure: SUGGEST_ROLLBACK_PLAN
+          rollbackSteps: [S3_RB1]
+      - stepId: S5
+        catalogId: release.failureHandling
+        goal: 失败处理与回滚建议
+        required: true
+        action:
+          type: instruction
+          details: 健康检查或发布失败时停止后续节点并给出回滚建议
+        failurePolicy:
+          onFailure: SUGGEST_ROLLBACK_PLAN
+          rollbackSteps: [S3_RB1]
+
+  troubleshoot:
+    displayName: 排障
+    constraints:
+      - 每一步必须落到证据与可执行验证，禁止无依据扩范围操作
+      - 健康检查失败时停止后续变更类节点
+    steps:
+      - stepId: S1
+        catalogId: troubleshoot.scope
+        goal: 定位影响域（交易路由/网关/撮合/核心服务）
+        required: true
+        preconditions:
+          - field: INCIDENT_SCOPE_DECLARED
+            required: true
+        action:
+          type: instruction
+          details: 根据告警与调用链缩小影响域
+        validation:
+          - checkField: incident.scope
+            expected: IDENTIFIED
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S2
+        catalogId: troubleshoot.health_check
+        goal: 健康度探测
+        required: true
+        action:
+          type: node_call
+          nodes: [NODE_HEALTH_PROBE, NODE_TRADE_GATEWAY, NODE_MATCHING_ENGINE]
+        endpoints:
+          - nodeId: NODE_HEALTH_PROBE
+            endpointAlias: health.check
+          - nodeId: NODE_TRADE_GATEWAY
+            endpointAlias: gateway.status
+          - nodeId: NODE_MATCHING_ENGINE
+            endpointAlias: matching.health
+        validation:
+          - checkField: health.check.status
+            expected: COLLECTED
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S3
+        catalogId: troubleshoot.hypothesis
+        goal: 形成配置/依赖/资源/协议异常假设
+        required: true
+        action:
+          type: instruction
+          details: 基于健康检查结果列出可证伪假设
+        validation:
+          - checkField: hypothesis.list
+            expected: NON_EMPTY
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S4
+        catalogId: troubleshoot.evidence_driven_steps
+        goal: 按证据执行排查步骤
+        required: true
+        action:
+          type: instruction
+          details: 每步对照证据片段验证或排除假设
+        validation:
+          - checkField: evidence.coverage
+            expected: SUFFICIENT
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S5
+        catalogId: troubleshoot.closeout
+        goal: 结论、修复建议与复盘要点
+        required: true
+        action:
+          type: instruction
+          details: 输出根因结论、修复建议与复盘要点
+        validation:
+          - checkField: incident.closeout
+            expected: DOCUMENTED
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+
+  config_change:
+    displayName: 配置变更
+    constraints:
+      - 未确认回滚点可用性前不得执行配置应用
+      - 变更后必须进入监控窗口，失败则执行回滚计划
+    steps:
+      - stepId: S1
+        catalogId: config_change.change_intent
+        goal: 明确变更目的与影响范围
+        required: true
+        preconditions:
+          - field: CHANGE_INTENT_CONFIRMED
+            required: true
+        action:
+          type: instruction
+          details: 记录变更目的、影响服务与环境
+        validation:
+          - checkField: change.intent
+            expected: CONFIRMED
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S2
+        catalogId: config_change.diff_and_risk
+        goal: 识别变更项与风险分类
+        required: true
+        action:
+          type: instruction
+          details: 对比配置 diff 并按风险分级
+        validation:
+          - checkField: change.risk
+            expected: CLASSIFIED
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S3
+        catalogId: config_change.precheck
+        goal: 确认依赖与回滚点可用
+        required: true
+        preconditions:
+          - field: ROLLBACK_POINT_READY
+            required: true
+        action:
+          type: node_call
+          nodes: [NODE_HEALTH_PROBE]
+        endpoints:
+          - nodeId: NODE_HEALTH_PROBE
+            endpointAlias: health.check
+        validation:
+          - checkField: rollback.point
+            expected: AVAILABLE
+        failurePolicy:
+          onFailure: STOP_AND_REQUEST_APPROVAL
+      - stepId: S4
+        catalogId: config_change.apply
+        goal: 调用配置应用节点
+        required: true
+        action:
+          type: node_call
+          nodes: [NODE_CONFIG_APPLIER]
+        endpoints:
+          - nodeId: NODE_CONFIG_APPLIER
+            endpointAlias: config.apply
+        validation:
+          - checkField: config.apply.status
+            expected: SUCCESS
+        failurePolicy:
+          onFailure: SUGGEST_ROLLBACK_PLAN
+          rollbackSteps: [S6]
+      - stepId: S5
+        catalogId: config_change.validate_and_monitor
+        goal: 验证生效并观察监控窗口
+        required: true
+        action:
+          type: instruction
+          details: 核对配置生效指标并观察监控窗口
+        validation:
+          - checkField: monitor.window
+            expected: STABLE
+        failurePolicy:
+          onFailure: SUGGEST_ROLLBACK_PLAN
+          rollbackSteps: [S6]
+      - stepId: S6
+        catalogId: config_change.rollback_plan
+        goal: 准备失败回滚策略
+        required: true
+        action:
+          type: instruction
+          details: 若验证失败则按回滚点恢复配置
+        failurePolicy:
+          onFailure: SUGGEST_ROLLBACK_PLAN
+          rollbackSteps: [S6]

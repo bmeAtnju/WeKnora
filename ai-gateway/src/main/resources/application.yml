@@ -1,0 +1,35 @@
+server:
+  port: ${AI_BASE_PORT:18080}
+
+spring:
+  application:
+    name: ai-base-gateway
+  jackson:
+    default-property-inclusion: non_null
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health,info,metrics
+  endpoint:
+    health:
+      probes:
+        enabled: true
+
+ai-base:
+  model-name: broker-ai-base
+  api-keys:
+    - ${AI_BASE_API_KEY:dev-key}
+  max-rounds: 2
+  time-budget-ms: 5000
+  coverage-threshold: 0.8
+  rate-limit-per-minute: 60
+  weknora:
+    enabled: ${AI_BASE_WEKNORA_ENABLED:false}
+    base-url: ${AI_BASE_WEKNORA_BASE_URL:http://localhost:8080}
+    api-key: ${AI_BASE_WEKNORA_API_KEY:}
+    tenant-id: ${AI_BASE_WEKNORA_TENANT_ID:}
+    knowledge-base-ids: []
+    timeout-ms: 8000
+    fallback-to-files: true

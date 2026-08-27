@@ -1,0 +1,47 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "AI Base chat.completion extras",
+  "type": "object",
+  "properties": {
+    "plan_json": {
+      "type": "object",
+      "required": ["steps", "nodes", "constraints", "requiredMissingInfo"],
+      "properties": {
+        "steps": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "required": ["stepId", "goal", "action"],
+            "properties": {
+              "stepId": { "type": "string" },
+              "goal": { "type": "string" },
+              "preconditions": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["field", "source"]
+                }
+              },
+              "apiCalls": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "required": ["nodeId", "protocol", "endpointAlias", "params"],
+                  "properties": {
+                    "params": {
+                      "type": "object",
+                      "additionalProperties": {
+                        "type": "object",
+                        "required": ["valueSource", "fieldKey"]
+                      }
+                    }
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+    }
+  }
+}
